@@ -41,7 +41,7 @@
   function defaultSettings() {
     return {
       defaultVenue: '羽毛球馆',
-      defaultCourtHourly: 80,
+      defaultCourtHourly: '',
       defaultShuttleName: '亚狮龙5号',
       defaultShuttleTubePrice: 130,
       defaultShuttlePerTube: 12,
@@ -81,17 +81,7 @@
       defaultDuration: s.defaultDuration || 2,
       splitByTime: true,
       roundingMode: s.roundingMode || 'cent',
-      courts: [
-        {
-          id: uid('c'),
-          name: '1号场',
-          mode: 'hourly',
-          hours: 2,
-          unitPrice: s.defaultCourtHourly || 80,
-          amount: (s.defaultCourtHourly || 80) * 2,
-          payerId: p1,
-        },
-      ],
+      courts: [],
       shuttles: [
         {
           id: uid('sh'),
@@ -133,17 +123,7 @@
       defaultDuration: s.defaultDuration || 2,
       splitByTime: false,
       roundingMode: s.roundingMode || 'cent',
-      courts: [
-        {
-          id: uid('c'),
-          name: '1号场',
-          mode: 'hourly',
-          hours: s.defaultDuration || 2,
-          unitPrice: s.defaultCourtHourly || 80,
-          amount: (s.defaultDuration || 2) * (s.defaultCourtHourly || 80),
-          payerId: p1,
-        },
-      ],
+      courts: [],
       shuttles: [
         {
           id: uid('sh'),

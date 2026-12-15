@@ -16,12 +16,22 @@
   };
   const TAG_ORDER = ['male', 'female', 'beginner', 'guest'];
 
+  const RULE_OPTIONS = [
+    { value: 'normal', label: '正常 AA', desc: '按人数或时长均摊', icon: '⚖️', pillCls: '' },
+    { value: 'discount_amount', label: '减免金额', desc: '减免固定元数（如女生减10）', icon: '➖', pillCls: 'rule-active-discount' },
+    { value: 'discount_percent', label: '折扣比例', desc: '按折数分摊（如8折）', icon: '🏷️', pillCls: 'rule-active-discount' },
+    { value: 'fixed', label: '一口价', desc: '固定金额，不随总价浮动', icon: '📌', pillCls: 'rule-active-fixed' },
+    { value: 'free', label: '免单', desc: '本场免费（¥0）', icon: '🎁', pillCls: 'rule-active-free' },
+  ];
+  const RULE_MAP = Object.fromEntries(RULE_OPTIONS.map((o) => [o.value, o]));
+
   let state = Store.loadState();
   let activeTab = 'calc';
   let currentStep = 1; // 1: 选球友, 2: 记费用, 3: 结算分享
   let expenseCategory = 'all'; // 'all' | 'court' | 'shuttle' | 'misc'
   let inlineShareTab = 'text'; // 'text' | 'poster'
   let metaExpanded = false;
+  let openRulePlayerId = null;
 
   let activeBillContext = null; // 历史账单弹窗上下文
   let modalPosterDataUrl = '';
@@ -104,6 +114,7 @@
 
   // ---------- 顶部 Tab 与 三步向导导航 ----------
   function switchTab(tabName) {
+    closeRuleDropdown();
     activeTab = tabName;
     document.querySelectorAll('.tab-panel').forEach((panel) => {
       panel.classList.toggle('active', panel.id === `tab-${tabName}`);
@@ -135,6 +146,7 @@
   }
 
   function goToStep(step, scrollTop = true) {
+    closeRuleDropdown();
     const target = Math.max(1, Math.min(3, Number(step) || 1));
     currentStep = target;
 
@@ -251,7 +263,7 @@
                 ? `<div class="expense-item-grid cols-2">
                     <div class="field" style="grid-column: span 2;">
                       <label>场地总价 (元)</label>
-                      <input class="input input-sm num" type="number" min="0" step="1" data-field="amount" value="${c.amount ?? 0}" />
+                      <input class="input input-sm num" type="number" min="0" step="1" data-field="amount" value="${c.amount ?? ''}" placeholder="请输入金额" />
                     </div>
                   </div>`
                 : `<div class="expense-item-grid cols-2">
@@ -261,7 +273,7 @@
                     </div>
                     <div class="field">
                       <label>单价 (元/小时)</label>
-                      <input class="input input-sm num" type="number" min="0" step="1" data-field="unitPrice" value="${c.unitPrice ?? 80}" />
+                      <input class="input input-sm num" type="number" min="0" step="1" data-field="unitPrice" value="${c.unitPrice ?? ''}" placeholder="如 80" />
                     </div>
                   </div>`
             }
@@ -461,13 +473,17 @@
                     <span style="font-size:11px;color:var(--text-muted);">h</span>`
                   : ''
               }
-              <select class="select select-sm" data-field="ruleType">
-                <option value="normal" ${ruleType === 'normal' ? 'selected' : ''}>正常 AA</option>
-                <option value="discount_amount" ${ruleType === 'discount_amount' ? 'selected' : ''}>减免金额</option>
-                <option value="discount_percent" ${ruleType === 'discount_percent' ? 'selected' : ''}>折扣比例</option>
-                <option value="fixed" ${ruleType === 'fixed' ? 'selected' : ''}>一口价</option>
-                <option value="free" ${ruleType === 'free' ? 'selected' : ''}>免单</option>
-              </select>
+              <button type="button" class="rule-picker-btn ${(RULE_MAP[ruleType] || RULE_OPTIONS[0]).pillCls} ${
+                openRulePlayerId === p.id ? 'open' : ''
+              }" data-action="open-rule-menu" aria-haspopup="listbox" aria-expanded="${
+                openRulePlayerId === p.id ? 'true' : 'false'
+              }">
+                <span class="rule-picker-dot"></span>
+                <span>${escapeHtml((RULE_MAP[ruleType] || RULE_OPTIONS[0]).label)}</span>
+                <svg class="rule-picker-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
               ${
                 showRuleVal
                   ? `<label class="rule-val-wrap">
@@ -871,7 +887,7 @@
 
     const s = state.settings;
     $('setDefaultVenue').value = s.defaultVenue || '';
-    $('setCourtHourly').value = s.defaultCourtHourly ?? 80;
+    $('setCourtHourly').value = s.defaultCourtHourly === '' || s.defaultCourtHourly == null ? '' : s.defaultCourtHourly;
     $('setDuration').value = s.defaultDuration ?? 2;
     $('setShuttleName').value = s.defaultShuttleName || '';
     $('setShuttlePrice').value = s.defaultShuttleTubePrice ?? 130;
@@ -978,6 +994,103 @@
       else if (rt === 'discount_percent') label.textContent = '折扣 (如填 8 表示 8 折)';
       else if (rt === 'fixed') label.textContent = '固定一口价 (元)';
     }
+  }
+
+  // ---------- 自定义规则下拉菜单 ----------
+  function closeRuleDropdown() {
+    const menu = $('ruleDropdownMenu');
+    if (!menu) return;
+    menu.classList.remove('open', 'flip-up');
+    menu.setAttribute('aria-hidden', 'true');
+    openRulePlayerId = null;
+    document.querySelectorAll('.rule-picker-btn.open').forEach((b) => {
+      b.classList.remove('open');
+      b.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function openRuleDropdown(playerId, anchorBtn) {
+    const menu = $('ruleDropdownMenu');
+    if (!menu || !anchorBtn) return;
+
+    if (openRulePlayerId === playerId && menu.classList.contains('open')) {
+      closeRuleDropdown();
+      return;
+    }
+
+    const player = state.draft.participants.find((x) => x.id === playerId);
+    if (!player) return;
+
+    closeRuleDropdown();
+    openRulePlayerId = playerId;
+    anchorBtn.classList.add('open');
+    anchorBtn.setAttribute('aria-expanded', 'true');
+
+    const currentRule = player.ruleType || 'normal';
+    menu.innerHTML = RULE_OPTIONS.map((opt) => {
+      const selected = opt.value === currentRule;
+      return `
+        <button type="button" class="dropdown-option ${selected ? 'selected' : ''}" role="option" aria-selected="${
+        selected ? 'true' : 'false'
+      }" data-rule-value="${opt.value}">
+          <span class="dropdown-option-main">
+            <span class="dropdown-option-icon">${opt.icon}</span>
+            <span>
+              <div class="dropdown-option-title">${escapeHtml(opt.label)}</div>
+              <div class="dropdown-option-desc">${escapeHtml(opt.desc)}</div>
+            </span>
+          </span>
+          ${selected ? '<span class="dropdown-option-check">✓</span>' : ''}
+        </button>
+      `;
+    }).join('');
+
+    menu.style.visibility = 'hidden';
+    menu.classList.add('open');
+    menu.setAttribute('aria-hidden', 'false');
+
+    const rect = anchorBtn.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let left = rect.left;
+    if (left + menuRect.width > vw - 12) {
+      left = Math.max(12, vw - menuRect.width - 12);
+    }
+
+    const spaceBelow = vh - rect.bottom - 126; // 留出底部操作条与导航栏空间
+    let top;
+    if (spaceBelow < menuRect.height && rect.top > menuRect.height + 70) {
+      top = rect.top - menuRect.height - 6;
+      menu.classList.add('flip-up');
+    } else {
+      top = rect.bottom + 6;
+      menu.classList.remove('flip-up');
+    }
+
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+    menu.style.visibility = 'visible';
+  }
+
+  function applyPlayerRule(playerId, ruleType) {
+    const p = state.draft.participants.find((x) => x.id === playerId);
+    if (!p) return;
+    p.ruleType = ruleType;
+    if (p.ruleType === 'discount_amount' && !p.ruleValue) {
+      p.ruleValue = state.settings.femaleDiscountValue || 10;
+    } else if (p.ruleType === 'discount_percent' && (!p.ruleValue || p.ruleValue >= 10)) {
+      p.ruleValue = 8;
+    } else if (p.ruleType === 'fixed' && !p.ruleValue) {
+      p.ruleValue = 30;
+    } else if (p.ruleType === 'normal' || p.ruleType === 'free') {
+      p.ruleValue = 0;
+    }
+    closeRuleDropdown();
+    persist();
+    renderPlayers();
+    recalcAndUpdateNumbers();
   }
 
   // ---------- 二维码上传处理 ----------
@@ -1125,13 +1238,16 @@
     $('btnAddCourt').addEventListener('click', () => {
       const idx = (state.draft.courts || []).length + 1;
       const defaultPayer = state.draft.participants[0] ? state.draft.participants[0].id : '';
+      const defaultHourly = state.settings.defaultCourtHourly;
+      const hasHourly = defaultHourly !== '' && defaultHourly != null && Number(defaultHourly) > 0;
+      const hrs = state.settings.defaultDuration || 2;
       state.draft.courts.push({
         id: Store.uid('c'),
         name: `${idx}号场`,
         mode: 'hourly',
-        hours: state.settings.defaultDuration || 2,
-        unitPrice: state.settings.defaultCourtHourly || 80,
-        amount: (state.settings.defaultDuration || 2) * (state.settings.defaultCourtHourly || 80),
+        hours: hrs,
+        unitPrice: hasHourly ? Number(defaultHourly) : '',
+        amount: hasHourly ? Calc.round2(hrs * Number(defaultHourly)) : '',
         payerId: defaultPayer,
       });
       persist();
@@ -1213,8 +1329,8 @@
         const item = state.draft.courts.find((c) => c.id === id);
         if (item) {
           item.mode = actionBtn.dataset.mode;
-          if (item.mode === 'fixed' && !item.amount) {
-            item.amount = Calc.round2((item.hours || 2) * (item.unitPrice || 80));
+          if (item.mode === 'fixed' && !item.amount && item.unitPrice) {
+            item.amount = Calc.round2((item.hours || 2) * Number(item.unitPrice));
           }
           persist();
           renderCourts();
@@ -1384,27 +1500,28 @@
       recalcAndUpdateNumbers();
     });
 
-    $('playerList').addEventListener('change', (e) => {
-      const card = e.target.closest('[data-player-id]');
-      if (!card) return;
-      const p = state.draft.participants.find((x) => x.id === card.dataset.playerId);
-      if (!p) return;
-      if (e.target.dataset.field === 'ruleType') {
-        p.ruleType = e.target.value;
-        if (p.ruleType === 'discount_amount' && !p.ruleValue) {
-          p.ruleValue = state.settings.femaleDiscountValue || 10;
-        } else if (p.ruleType === 'discount_percent' && (!p.ruleValue || p.ruleValue > 10)) {
-          p.ruleValue = 8;
-        } else if (p.ruleType === 'fixed' && !p.ruleValue) {
-          p.ruleValue = 30;
-        } else if (p.ruleType === 'normal' || p.ruleType === 'free') {
-          p.ruleValue = 0;
-        }
-        persist();
-        renderPlayers();
-        recalcAndUpdateNumbers();
-      }
+    // 自定义规则下拉菜单交互
+    $('ruleDropdownMenu').addEventListener('click', (e) => {
+      const optBtn = e.target.closest('[data-rule-value]');
+      if (!optBtn || !openRulePlayerId) return;
+      applyPlayerRule(openRulePlayerId, optBtn.dataset.ruleValue);
     });
+
+    document.addEventListener('click', (e) => {
+      if (!openRulePlayerId) return;
+      if (e.target.closest('#ruleDropdownMenu') || e.target.closest('[data-action="open-rule-menu"]')) {
+        return;
+      }
+      closeRuleDropdown();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && openRulePlayerId) closeRuleDropdown();
+    });
+
+    window.addEventListener('scroll', () => {
+      if (openRulePlayerId) closeRuleDropdown();
+    }, { passive: true });
 
     $('playerList').addEventListener('click', (e) => {
       const card = e.target.closest('[data-player-id]');
@@ -1416,7 +1533,9 @@
       if (!btn) return;
 
       const action = btn.dataset.action;
-      if (action === 'cycle-tag') {
+      if (action === 'open-rule-menu') {
+        openRuleDropdown(pid, btn);
+      } else if (action === 'cycle-tag') {
         const curIdx = TAG_ORDER.indexOf(p.tag || 'male');
         p.tag = TAG_ORDER[(curIdx + 1) % TAG_ORDER.length];
         persist();
@@ -1786,7 +1905,8 @@
     // 设置页：保存默认参数
     $('btnSaveSettings').addEventListener('click', () => {
       state.settings.defaultVenue = $('setDefaultVenue').value.trim();
-      state.settings.defaultCourtHourly = Math.max(0, Number($('setCourtHourly').value || 80));
+      const rawCourt = $('setCourtHourly').value.trim();
+      state.settings.defaultCourtHourly = rawCourt === '' ? '' : Math.max(0, Number(rawCourt));
       state.settings.defaultDuration = Math.max(0.5, Number($('setDuration').value || 2));
       state.settings.defaultShuttleName = $('setShuttleName').value.trim() || '亚狮龙5号';
       state.settings.defaultShuttleTubePrice = Math.max(0, Number($('setShuttlePrice').value || 130));

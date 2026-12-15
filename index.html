@@ -380,8 +380,8 @@
               <input class="input" id="setDefaultVenue" type="text" placeholder="常用球馆名称" />
             </div>
             <div class="field">
-              <label for="setCourtHourly">默认场地时薪 (元/h)</label>
-              <input class="input num" id="setCourtHourly" type="number" min="0" step="1" />
+              <label for="setCourtHourly">默认场地时薪 (元/h，选填)</label>
+              <input class="input num" id="setCourtHourly" type="number" min="0" step="1" placeholder="选填，如 80" />
             </div>
             <div class="field">
               <label for="setDuration">默认活动时长 (h)</label>
@@ -611,6 +611,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Custom Floating Rule Dropdown Popover -->
+  <div class="custom-dropdown-menu" id="ruleDropdownMenu" role="listbox" aria-hidden="true"></div>
 
   <!-- Toast -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
