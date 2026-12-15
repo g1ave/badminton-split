@@ -1,0 +1,9 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Deployment & local tool caches
+.env
+.edgeone/
+.tef_dist/
+*.zip

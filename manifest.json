@@ -1,0 +1,9 @@
+{
+  "name": "羽账 · 羽毛球AA分摊助手",
+  "short_name": "羽账",
+  "description": "移动端友好的羽毛球费用分摊计算器，支持场地/用球/杂费、按时长、优惠规则、多人垫付结算与账单长图生成。",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f6f5",
+  "theme_color": "#0f766e"
+}

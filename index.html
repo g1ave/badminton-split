@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>羽账 · 羽毛球AA费用分摊助手</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🏸</div>
+        <div>
+          <div class="brand-title">羽账</div>
+          <div class="brand-sub">羽毛球 AA 分摊与结算</div>
+        </div>
+      </div>
+      <div class="header-actions" id="headerActions">
+        <button class="header-btn" id="btnNewSession" type="button">+ 新建一场</button>
+        <button class="header-btn" id="btnLoadSample" type="button">示例</button>
+      </div>
+    </header>
+
+    <!-- Sticky 3-Step Wizard Progress Bar (Tab 1 only) -->
+    <div class="stepper-bar" id="wizardStepper" role="tablist" aria-label="算账步骤">
+      <button type="button" class="step-tab active" data-step="1" role="tab" aria-selected="true">
+        <span class="step-num">1</span>
+        <span class="step-text">
+          <span class="step-name">选球友</span>
+          <span class="step-sub num" id="stepSubPlayers">0人</span>
+        </span>
+      </button>
+      <span class="step-connector" aria-hidden="true"></span>
+      <button type="button" class="step-tab" data-step="2" role="tab" aria-selected="false">
+        <span class="step-num">2</span>
+        <span class="step-text">
+          <span class="step-name">记费用</span>
+          <span class="step-sub num" id="stepSubCost">¥0</span>
+        </span>
+      </button>
+      <span class="step-connector" aria-hidden="true"></span>
+      <button type="button" class="step-tab" data-step="3" role="tab" aria-selected="false">
+        <span class="step-num">3</span>
+        <span class="step-text">
+          <span class="step-name">结算分享</span>
+          <span class="step-sub num" id="stepSubTransfers">0笔</span>
+        </span>
+      </button>
+    </div>
+
+    <!-- Main Content -->
+    <main class="app-main" id="appMain">
+      <!-- ==================== TAB 1: 分步算账 ==================== -->
+      <section class="tab-panel active" id="tab-calc">
+
+        <!-- STEP 1: 活动信息 + 参与球友 -->
+        <div class="wizard-pane active" id="step-1">
+          <!-- 紧凑折叠式活动信息条 -->
+          <div class="card card-compact">
+            <div class="meta-summary-row" id="metaSummaryToggle" role="button" tabindex="0">
+              <div class="meta-summary-left">
+                <div class="meta-summary-title" id="metaSummaryTitle">周三晚羽毛球局</div>
+                <div class="meta-summary-sub" id="metaSummarySub">2026-12-15 · 羽毛球馆</div>
+              </div>
+              <div class="meta-summary-right">
+                <span class="card-badge" id="editingBadge">当前场次</span>
+                <span class="meta-edit-link" id="metaToggleText">修改 ▾</span>
+              </div>
+            </div>
+
+            <div class="meta-expand-body hidden" id="metaExpandBody">
+              <div class="form-grid" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border);">
+                <div class="field span-2">
+                  <label for="sessionTitle">活动名称</label>
+                  <input class="input input-sm" id="sessionTitle" type="text" placeholder="例如：周三晚羽毛球局" />
+                </div>
+                <div class="field">
+                  <label for="sessionDate">日期</label>
+                  <input class="input input-sm" id="sessionDate" type="date" />
+                </div>
+                <div class="field">
+                  <label for="sessionVenue">球馆名称</label>
+                  <input class="input input-sm" id="sessionVenue" type="text" placeholder="例如：奥体羽毛球馆" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 参与球友与规则卡片 -->
+          <div class="card">
+            <div class="card-header" style="margin-bottom: 10px;">
+              <div class="card-title"><span class="card-title-dot"></span>谁来打球</div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <label class="inline-switch" title="开启后支持迟到、早退、半场按小时加权">
+                  <span>按时长分摊</span>
+                  <span class="toggle toggle-sm">
+                    <input type="checkbox" id="toggleSplitByTime" />
+                    <span class="toggle-slider"></span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 常用球友快捷点选 -->
+            <div class="roster-strip" id="quickRosterStrip"></div>
+
+            <!-- 快捷导入与操作条 -->
+            <div class="quick-actions-row" style="margin-top: 0; margin-bottom: 10px;">
+              <button type="button" class="btn btn-soft btn-xs" id="btnAddPlayer">+ 手动添加</button>
+              <button type="button" class="btn btn-outline btn-xs" id="btnOpenRelay">📋 粘贴微信接龙</button>
+              <button type="button" class="btn btn-outline btn-xs" id="btnFemaleDiscount">🎀 女生统一减免</button>
+            </div>
+
+            <!-- 球友列表 -->
+            <div class="player-list" id="playerList"></div>
+          </div>
+        </div>
+
+        <!-- STEP 2: 费用与垫付 -->
+        <div class="wizard-pane" id="step-2">
+          <!-- 费用分类切换胶囊，一屏专注填写 -->
+          <div class="card card-compact">
+            <div class="expense-tabs" id="expenseCategoryTabs">
+              <button type="button" class="expense-tab active" data-cat="all">
+                <span>全部费用</span>
+                <strong class="num" id="expTabAll">¥0</strong>
+              </button>
+              <button type="button" class="expense-tab" data-cat="court">
+                <span>🏟️ 场地</span>
+                <strong class="num" id="courtSubtotal">¥0</strong>
+              </button>
+              <button type="button" class="expense-tab" data-cat="shuttle">
+                <span>🏸 用球</span>
+                <strong class="num" id="shuttleSubtotal">¥0</strong>
+              </button>
+              <button type="button" class="expense-tab" data-cat="misc">
+                <span>🥤 杂费</span>
+                <strong class="num" id="miscSubtotal">¥0</strong>
+              </button>
+            </div>
+          </div>
+
+          <!-- 场地费 -->
+          <div class="card expense-section" data-exp-section="court">
+            <div class="expense-group-head">
+              <div class="expense-group-title">🏟️ 场地费</div>
+              <button type="button" class="btn btn-soft btn-xs" id="btnAddCourt">+ 加场地</button>
+            </div>
+            <div id="courtList"></div>
+          </div>
+
+          <!-- 羽毛球费 -->
+          <div class="card expense-section" data-exp-section="shuttle">
+            <div class="expense-group-head">
+              <div class="expense-group-title">🏸 羽毛球费</div>
+              <button type="button" class="btn btn-soft btn-xs" id="btnAddShuttle">+ 加用球</button>
+            </div>
+            <div id="shuttleList"></div>
+          </div>
+
+          <!-- 杂费 -->
+          <div class="card expense-section" data-exp-section="misc">
+            <div class="expense-group-head">
+              <div class="expense-group-title">🥤 饮料 / 杂费</div>
+              <button type="button" class="btn btn-soft btn-xs" id="btnAddMisc">+ 加杂费</button>
+            </div>
+            <div id="miscList"></div>
+          </div>
+        </div>
+
+        <!-- STEP 3: 结算结果与分享 -->
+        <div class="wizard-pane" id="step-3">
+          <div id="calcWarnings"></div>
+
+          <!-- 费用总览与占比 -->
+          <div class="card result-hero-card">
+            <div class="result-hero-top">
+              <div>
+                <div class="result-hero-label">本场总费用</div>
+                <div class="result-hero-amount num" id="resultHeroTotal">¥0.00</div>
+              </div>
+              <div class="result-hero-pills">
+                <div class="hero-mini-stat">
+                  <span class="hero-mini-k">参与</span>
+                  <strong class="hero-mini-v num" id="resultHeroCount">0人</strong>
+                </div>
+                <div class="hero-mini-stat">
+                  <span class="hero-mini-k">人均</span>
+                  <strong class="hero-mini-v num" id="resultHeroAvg">¥0</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="cost-bar" id="costBar" style="margin-top: 12px; margin-bottom: 8px;">
+              <div class="cost-bar-seg seg-court" id="barCourt" style="width: 0%"></div>
+              <div class="cost-bar-seg seg-shuttle" id="barShuttle" style="width: 0%"></div>
+              <div class="cost-bar-seg seg-misc" id="barMisc" style="width: 0%"></div>
+            </div>
+            <div class="cost-legend-inline">
+              <span><i class="legend-dot seg-court"></i>场地 <b class="num" id="legendCourt">¥0</b></span>
+              <span><i class="legend-dot seg-shuttle"></i>用球 <b class="num" id="legendShuttle">¥0</b></span>
+              <span><i class="legend-dot seg-misc"></i>杂费 <b class="num" id="legendMisc">¥0</b></span>
+            </div>
+
+            <!-- 取整方式就地调整 -->
+            <div class="result-rounding-row">
+              <span class="result-rounding-label">取整方式</span>
+              <div class="segmented" id="roundingSegmented" style="flex: 1;">
+                <button type="button" class="segmented-btn" data-mode="cent">精确到分</button>
+                <button type="button" class="segmented-btn" data-mode="jiao">精确到角</button>
+                <button type="button" class="segmented-btn" data-mode="ceil_yuan">向上取整到元</button>
+              </div>
+            </div>
+            <div id="roundingInfo"></div>
+          </div>
+
+          <!-- 最优转账方案 -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title"><span class="card-title-dot"></span>最优转账方案</div>
+              <span class="card-badge" id="transferCountBadge">0 笔转账</span>
+            </div>
+            <div id="transferPreview"></div>
+          </div>
+
+          <!-- 个人应付清单（紧凑展示） -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title"><span class="card-title-dot"></span>个人分摊明细</div>
+              <button type="button" class="btn btn-outline btn-xs" id="btnJumpEditPlayers">调整规则</button>
+            </div>
+            <div id="resultPlayerSummary"></div>
+          </div>
+
+          <!-- 账单分享区（直接内嵌在步骤3，免去多余弹窗） -->
+          <div class="card">
+            <div class="card-header" style="margin-bottom: 10px;">
+              <div class="card-title"><span class="card-title-dot"></span>发群分享账单</div>
+            </div>
+
+            <div class="segmented" id="inlineShareTabs" style="margin-bottom: 12px;">
+              <button type="button" class="segmented-btn active" data-inline-tab="text">💬 微信文字账单</button>
+              <button type="button" class="segmented-btn" data-inline-tab="poster">🖼️ 高清账单长图</button>
+            </div>
+
+            <!-- 内嵌文字账单 -->
+            <div id="inlineTextPane">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                <span style="font-size: 12px; color: var(--text-muted);">一键复制即可粘贴发微信群</span>
+                <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; cursor: pointer;">
+                  <input type="checkbox" id="inlineCompactText" />
+                  精简版
+                </label>
+              </div>
+              <textarea class="bill-text-preview" id="inlineBillTextArea" readonly></textarea>
+              <button type="button" class="btn btn-primary" id="btnInlineCopyText" style="width: 100%; margin-top: 10px;">
+                📋 一键复制微信文字账单
+              </button>
+            </div>
+
+            <!-- 内嵌账单长图 -->
+            <div id="inlinePosterPane" class="hidden">
+              <div class="theme-pills" id="inlineThemePills">
+                <button type="button" class="theme-pill active" data-theme="court">
+                  <span class="theme-swatch" style="background: #0f766e;"></span>球场绿
+                </button>
+                <button type="button" class="theme-pill" data-theme="minimal">
+                  <span class="theme-swatch" style="background: #e2e8f0; border: 1px solid #94a3b8;"></span>极简白
+                </button>
+                <button type="button" class="theme-pill" data-theme="night">
+                  <span class="theme-swatch" style="background: #0f172a;"></span>夜场蓝
+                </button>
+              </div>
+
+              <div class="switch-row" style="margin-bottom: 8px; background: var(--surface-subtle); padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border);">
+                <div class="switch-label">
+                  <span class="switch-title">账单附带收款码</span>
+                  <span class="switch-desc" id="inlinePosterQrHint">支持微信/支付宝收款码</span>
+                </div>
+                <label class="toggle">
+                  <input type="checkbox" id="inlineTogglePosterQr" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+
+              <div style="display: flex; gap: 6px; margin-bottom: 8px;">
+                <label class="btn btn-outline btn-xs" style="flex: 1; cursor: pointer;">
+                  + 贴微信收款码
+                  <input type="file" accept="image/*" id="inlineWechatQr" class="hidden" />
+                </label>
+                <label class="btn btn-outline btn-xs" style="flex: 1; cursor: pointer;">
+                  + 贴支付宝收款码
+                  <input type="file" accept="image/*" id="inlineAlipayQr" class="hidden" />
+                </label>
+              </div>
+
+              <div class="poster-preview-wrap">
+                <img id="inlinePosterImg" class="poster-preview-img" alt="羽毛球账单图片预览" />
+              </div>
+              <p style="margin: 0 0 10px; text-align: center; font-size: 11px; color: var(--text-muted);">
+                手机端可直接长按图片保存或转发给球友
+              </p>
+              <button type="button" class="btn btn-primary" id="btnInlineDownloadPoster" style="width: 100%;">
+                ⬇️ 下载高清账单图片 (PNG)
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: 历史账单 ==================== -->
+      <section class="tab-panel" id="tab-history">
+        <div class="stats-grid" id="historyStats"></div>
+        <div id="historyList"></div>
+      </section>
+
+      <!-- ==================== TAB 3: 球友与设置 ==================== -->
+      <section class="tab-panel" id="tab-settings">
+        <!-- 常用球友库 -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="card-title-dot"></span>常用球友库</div>
+            <button type="button" class="btn btn-soft btn-xs" id="btnAddRoster">+ 新增球友</button>
+          </div>
+          <p style="margin: 0 0 10px; font-size: 12px; color: var(--text-muted);">
+            预设常打球友的性别与默认优惠，算账时点一下即可快速加入。
+          </p>
+          <div id="rosterSettingsList"></div>
+        </div>
+
+        <!-- 收款码设置 -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="card-title-dot"></span>收款码设置</div>
+            <span class="card-badge">仅存本地</span>
+          </div>
+          <p style="margin: 0 0 10px; font-size: 12px; color: var(--text-muted);">
+            上传微信或支付宝收款码后，可在生成账单长图时一键附带，方便球友直接扫码转账。
+          </p>
+          <div class="qr-grid">
+            <div class="qr-slot">
+              <div id="wechatQrBox"></div>
+              <div style="font-size: 12px; font-weight: 700; color: #07c160;">微信收款码</div>
+              <div style="display: flex; gap: 6px;">
+                <label class="btn btn-soft btn-xs" style="cursor: pointer;">
+                  上传
+                  <input type="file" accept="image/*" id="inputWechatQr" class="hidden" />
+                </label>
+                <button type="button" class="btn btn-outline btn-xs" id="btnClearWechatQr">清除</button>
+              </div>
+            </div>
+            <div class="qr-slot">
+              <div id="alipayQrBox"></div>
+              <div style="font-size: 12px; font-weight: 700; color: #1677ff;">支付宝收款码</div>
+              <div style="display: flex; gap: 6px;">
+                <label class="btn btn-soft btn-xs" style="cursor: pointer;">
+                  上传
+                  <input type="file" accept="image/*" id="inputAlipayQr" class="hidden" />
+                </label>
+                <button type="button" class="btn btn-outline btn-xs" id="btnClearAlipayQr">清除</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 默认参数配置 -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="card-title-dot"></span>默认参数设置</div>
+          </div>
+          <div class="form-grid">
+            <div class="field span-2">
+              <label for="setDefaultVenue">默认球馆</label>
+              <input class="input" id="setDefaultVenue" type="text" placeholder="常用球馆名称" />
+            </div>
+            <div class="field">
+              <label for="setCourtHourly">默认场地时薪 (元/h)</label>
+              <input class="input num" id="setCourtHourly" type="number" min="0" step="1" />
+            </div>
+            <div class="field">
+              <label for="setDuration">默认活动时长 (h)</label>
+              <input class="input num" id="setDuration" type="number" min="0.5" step="0.5" />
+            </div>
+            <div class="field span-2">
+              <label for="setShuttleName">默认用球型号</label>
+              <input class="input" id="setShuttleName" type="text" placeholder="例如：亚狮龙5号" />
+            </div>
+            <div class="field">
+              <label for="setShuttlePrice">默认整桶价格 (元)</label>
+              <input class="input num" id="setShuttlePrice" type="number" min="0" step="1" />
+            </div>
+            <div class="field">
+              <label for="setShuttlePerTube">每桶颗数</label>
+              <input class="input num" id="setShuttlePerTube" type="number" min="1" step="1" />
+            </div>
+            <div class="field span-2">
+              <label for="setFemaleDiscount">女生快捷统一减免额 (元)</label>
+              <input class="input num" id="setFemaleDiscount" type="number" min="0" step="1" />
+            </div>
+          </div>
+          <div style="margin-top: 12px;">
+            <button type="button" class="btn btn-primary" id="btnSaveSettings" style="width: 100%;">保存默认设置</button>
+          </div>
+        </div>
+
+        <!-- 数据管理 -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="card-title-dot"></span>数据备份与恢复</div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+            <button type="button" class="btn btn-outline btn-sm" id="btnExportData">📤 导出备份 (JSON)</button>
+            <label class="btn btn-outline btn-sm" style="cursor: pointer;">
+              📥 导入备份
+              <input type="file" accept="application/json" id="inputImportData" class="hidden" />
+            </label>
+            <button type="button" class="btn btn-danger-soft btn-sm" id="btnResetAll">重置所有数据</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Sticky Step Action Bar (Tab 1 only) -->
+    <div class="sticky-checkout" id="stickyCheckout">
+      <div class="checkout-summary" id="stickySummaryBox">
+        <div class="checkout-total num" id="stickyTotal">¥0.00</div>
+        <div class="checkout-meta num" id="stickyMeta">0 人 · 人均 ¥0.00</div>
+      </div>
+      <div class="sticky-actions" id="stickyActions">
+        <button type="button" class="btn btn-outline hidden" id="btnPrevStep">上一步</button>
+        <button type="button" class="btn btn-soft hidden" id="btnSaveHistory">存历史</button>
+        <button type="button" class="btn btn-primary" id="btnNextStep">下一步：记费用 →</button>
+      </div>
+    </div>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="主导航">
+      <button type="button" class="nav-item active" data-tab="calc">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="2" width="16" height="20" rx="2" />
+          <line x1="8" y1="6" x2="16" y2="6" />
+          <line x1="8" y1="11" x2="10" y2="11" />
+          <line x1="14" y1="11" x2="16" y2="11" />
+          <line x1="8" y1="15" x2="10" y2="15" />
+          <line x1="14" y1="15" x2="16" y2="15" />
+        </svg>
+        <span>算账</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="8" y1="13" x2="16" y2="13" />
+          <line x1="8" y1="17" x2="13" y2="17" />
+        </svg>
+        <span>历史账单</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+        <span>球友与设置</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODAL 1: 历史账单分享抽屉 ==================== -->
+  <div class="modal-backdrop" id="billModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title">分享历史账单</div>
+        <button type="button" class="btn-icon" id="btnCloseBill" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="segmented" id="billModeTabs" style="margin-bottom: 12px;">
+          <button type="button" class="segmented-btn active" data-bill-tab="text">💬 微信文字账单</button>
+          <button type="button" class="segmented-btn" data-bill-tab="poster">🖼️ 账单长图卡片</button>
+        </div>
+
+        <div id="billTextPane">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+            <span style="font-size: 12px; color: var(--text-muted);">可直接粘贴发送到微信群</span>
+            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; cursor: pointer;">
+              <input type="checkbox" id="toggleCompactText" />
+              精简版
+            </label>
+          </div>
+          <textarea class="bill-text-preview" id="billTextArea" readonly></textarea>
+          <div style="display: flex; gap: 8px; margin-top: 12px;">
+            <button type="button" class="btn btn-primary" id="btnCopyBillText" style="flex: 1;">📋 一键复制微信账单</button>
+          </div>
+        </div>
+
+        <div id="billPosterPane" class="hidden">
+          <div class="theme-pills" id="posterThemePills">
+            <button type="button" class="theme-pill active" data-theme="court">
+              <span class="theme-swatch" style="background: #0f766e;"></span>球场绿
+            </button>
+            <button type="button" class="theme-pill" data-theme="minimal">
+              <span class="theme-swatch" style="background: #e2e8f0; border: 1px solid #94a3b8;"></span>极简白
+            </button>
+            <button type="button" class="theme-pill" data-theme="night">
+              <span class="theme-swatch" style="background: #0f172a;"></span>夜场蓝
+            </button>
+          </div>
+
+          <div class="switch-row" style="margin-bottom: 8px; background: var(--surface-subtle); padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border);">
+            <div class="switch-label">
+              <span class="switch-title">账单附带收款码</span>
+              <span class="switch-desc" id="posterQrHint">支持微信/支付宝收款码</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="togglePosterQr" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div style="display: flex; gap: 6px; margin-bottom: 8px;">
+            <label class="btn btn-outline btn-xs" style="flex: 1; cursor: pointer;">
+              + 贴微信收款码
+              <input type="file" accept="image/*" id="quickWechatQr" class="hidden" />
+            </label>
+            <label class="btn btn-outline btn-xs" style="flex: 1; cursor: pointer;">
+              + 贴支付宝收款码
+              <input type="file" accept="image/*" id="quickAlipayQr" class="hidden" />
+            </label>
+          </div>
+
+          <div class="poster-preview-wrap">
+            <img id="posterPreviewImg" class="poster-preview-img" alt="羽毛球账单图片预览" />
+          </div>
+
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-primary" id="btnDownloadPoster" style="flex: 1;">⬇️ 下载账单图片 (PNG)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: 粘贴微信接龙 ==================== -->
+  <div class="modal-backdrop" id="relayModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title">粘贴微信接龙批量导入</div>
+        <button type="button" class="btn-icon" id="btnCloseRelay" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin: 0 0 8px; font-size: 12px; color: var(--text-muted);">
+          自动识别序号、性别（女/妹子）、新手/嘉宾和时长（如 1.5h、半场）。
+        </p>
+        <textarea class="textarea" id="relayInput" placeholder="#接龙&#10;周三晚羽毛球&#10;1. 小明&#10;2. 小红 女&#10;3. 阿强 1.5h&#10;4. 老王 半场 新手"></textarea>
+        <div style="display: flex; gap: 8px; margin-top: 12px;">
+          <button type="button" class="btn btn-outline" id="btnRelayAppend" style="flex: 1;">追加到当前名单</button>
+          <button type="button" class="btn btn-primary" id="btnRelayReplace" style="flex: 1;">替换当前名单</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: 新增/编辑常用球友 ==================== -->
+  <div class="modal-backdrop" id="rosterModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title" id="rosterModalTitle">新增常用球友</div>
+        <button type="button" class="btn-icon" id="btnCloseRoster" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="rosterEditId" />
+        <div class="form-grid">
+          <div class="field span-2">
+            <label for="rosterName">球友昵称</label>
+            <input class="input" id="rosterName" type="text" placeholder="例如：小陈" />
+          </div>
+          <div class="field">
+            <label for="rosterTag">默认角色标签</label>
+            <select class="select" id="rosterTag">
+              <option value="male">男</option>
+              <option value="female">女</option>
+              <option value="beginner">新手</option>
+              <option value="guest">嘉宾</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="rosterRuleType">默认分摊规则</label>
+            <select class="select" id="rosterRuleType">
+              <option value="normal">正常 AA</option>
+              <option value="discount_amount">减免金额 (元)</option>
+              <option value="discount_percent">折扣 (如 8 折)</option>
+              <option value="fixed">固定一口价 (元)</option>
+              <option value="free">免单 (¥0)</option>
+            </select>
+          </div>
+          <div class="field span-2" id="rosterRuleValueField">
+            <label for="rosterRuleValue" id="rosterRuleValueLabel">优惠数值</label>
+            <input class="input num" id="rosterRuleValue" type="number" step="0.5" min="0" value="0" />
+          </div>
+        </div>
+        <div style="margin-top: 14px;">
+          <button type="button" class="btn btn-primary" id="btnSubmitRoster" style="width: 100%;">保存球友</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./js/calculator.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/poster.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
